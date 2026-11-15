@@ -9,7 +9,9 @@
 # start with `-*` to clear the profile default. APACHE2_MODULES and
 # APACHE2_MPMS are absent because the portage::makeconf shim owns them.
 # COMMON_FLAGS is the conventional base that CFLAGS and friends reference as
-# `${COMMON_FLAGS}`.
+# `${COMMON_FLAGS}`. Keys render alphabetically, except that a variable
+# referenced as `${NAME}` or `$NAME` is written before the keys using it,
+# because Portage expands references in file order.
 type Portage::Makeconfig = Struct[{
   Optional['ABI_X86']                             => Array[Portage::Useexpandflag],
   Optional['ACCEPT_CHOSTS']                       => Array[Portage::Token],

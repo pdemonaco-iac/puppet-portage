@@ -1,6 +1,6 @@
 <%- | Portage::Makeconfig $config, Hash[String[1], String] $extra = {} | -%>
 # This file is managed by Puppet. Local changes will be overwritten.
-<% $config.keys.sort.each |$key| { -%>
+<% portage::makeconf_order($config).each |$key| { -%>
 <%   $separator = $key ? { 'USE_ORDER' => ':', default => ' ' } -%>
 <%   $value = $config[$key] ? { Array => join($config[$key], $separator), default => String($config[$key]) } -%>
 <%= $key %>="<%= regsubst($value, '"', '\\"', 'G') %>"

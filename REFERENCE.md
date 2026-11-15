@@ -42,6 +42,12 @@
 * `portage::makeconf_file`: Private: renders a target's make.conf from a single hash.
 * `portage::managed_dir`: Private: a directory under /etc/portage whose unmanaged content is purged by default.
 
+### Functions
+
+#### Private Functions
+
+* `portage::makeconf_order`: Orders make.conf keys so each variable precedes the keys that reference it.
+
 ### Data types
 
 * [`Portage::Atom`](#Portage--Atom): A Portage package atom, e.g. `>=sys-apps/sed-4.8:0::gentoo`.
@@ -2646,7 +2652,9 @@ The user-settable USE_EXPAND variables from profiles/base/make.defaults
 start with `-*` to clear the profile default. APACHE2_MODULES and
 APACHE2_MPMS are absent because the portage::makeconf shim owns them.
 COMMON_FLAGS is the conventional base that CFLAGS and friends reference as
-`${COMMON_FLAGS}`.
+`${COMMON_FLAGS}`. Keys render alphabetically, except that a variable
+referenced as `${NAME}` or `$NAME` is written before the keys using it,
+because Portage expands references in file order.
 
 Alias of
 

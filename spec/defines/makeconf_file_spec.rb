@@ -46,6 +46,21 @@ describe 'portage::makeconf_file' do
     end
   end
 
+  context 'with the COMMON_FLAGS layout' do
+    let(:config) do
+      { 'COMMON_FLAGS' => ['-O2', '-pipe'], 'CFLAGS' => ['${COMMON_FLAGS}'], 'CXXFLAGS' => ['${COMMON_FLAGS}'] }
+    end
+
+    it 'writes COMMON_FLAGS before the variables referencing it' do
+      is_expected.to contain_file('/etc/portage/make.conf').with_content(<<~CONF)
+        # This file is managed by Puppet. Local changes will be overwritten.
+        COMMON_FLAGS="-O2 -pipe"
+        CFLAGS="${COMMON_FLAGS}"
+        CXXFLAGS="${COMMON_FLAGS}"
+      CONF
+    end
+  end
+
   context 'with a chroot root' do
     let(:params) { { root: '/var/lib/portage-targets/stage3', config: config } }
 
