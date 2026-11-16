@@ -15,8 +15,8 @@ describe 'portage::env' do
       ensure: 'file', owner: 'root', group: 'root', mode: '0644',
     ).with_content(<<~CONF)
       # This file is managed by Puppet. Local changes will be overwritten.
-      FEATURES="-test"
       MAKEOPTS="-j1"
+      FEATURES="-test"
     CONF
   end
 

@@ -31,24 +31,24 @@ describe 'portage::makeconf_file' do
         ensure: 'file', owner: 'root', group: 'root', mode: '0644',
       ).with_content(<<~'CONF')
         # This file is managed by Puppet. Local changes will be overwritten.
-        BINPKG_FORMAT="gpkg"
         CFLAGS="-O2 -pipe -march=native"
-        CXXFLAGS="${CFLAGS}"
-        EMERGE_DEFAULT_OPTS="--jobs=4 --usepkg --exclude \"sys-apps/foo\""
-        FEATURES="buildpkg -sandbox"
-        GENTOO_MIRRORS="rsync://mirror.example/gentoo https://mirror2.example/gentoo"
         MAKEOPTS="-j8 -l8"
-        NOCOLOR="true"
-        PORTAGE_BINHOST_TTL="3600"
+        CXXFLAGS="${CFLAGS}"
+        GENTOO_MIRRORS="rsync://mirror.example/gentoo https://mirror2.example/gentoo"
+        EMERGE_DEFAULT_OPTS="--jobs=4 --usepkg --exclude \"sys-apps/foo\""
         USE="ssl -gtk"
+        FEATURES="buildpkg -sandbox"
         USE_ORDER="env:pkg:conf"
+        PORTAGE_BINHOST_TTL="3600"
+        NOCOLOR="true"
+        BINPKG_FORMAT="gpkg"
       CONF
     end
   end
 
   context 'with the COMMON_FLAGS layout' do
     let(:config) do
-      { 'COMMON_FLAGS' => ['-O2', '-pipe'], 'CFLAGS' => ['${COMMON_FLAGS}'], 'CXXFLAGS' => ['${COMMON_FLAGS}'] }
+      { 'CFLAGS' => ['${COMMON_FLAGS}'], 'CXXFLAGS' => ['${COMMON_FLAGS}'], 'COMMON_FLAGS' => ['-O2', '-pipe'] }
     end
 
     it 'writes COMMON_FLAGS before the variables referencing it' do
