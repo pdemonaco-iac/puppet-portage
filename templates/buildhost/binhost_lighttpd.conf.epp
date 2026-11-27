@@ -1,0 +1,51 @@
+<%- | Stdlib::Unixpath $binhost_dir, Stdlib::Fqdn $servername, Stdlib::Port $port, Boolean $ssl,
+      Optional[Stdlib::Unixpath] $ssl_cert, Optional[Stdlib::Unixpath] $ssl_key, Boolean $redirect,
+      Optional[Stdlib::Unixpath] $auth_user_file, String[1] $auth_name | -%>
+<%-
+  $modules = ['mod_access'] +
+    ($redirect ? { true => ['mod_redirect'], default => [] }) +
+    ($auth_user_file ? { undef => [], default => ['mod_auth', 'mod_authn_file'] }) +
+    ($ssl ? { true => ['mod_openssl'], default => [] }) +
+    ['mod_accesslog']
+  $port_suffix = $port ? { 443 => '', default => ":${port}" }
+-%>
+# Managed by Puppet (portage::buildhost::binhost)
+var.basedir  = "/var/www/localhost"
+var.logdir   = "/var/log/lighttpd"
+var.statedir = "/var/lib/lighttpd"
+
+server.modules = ( <%= $modules.map |$m| { "\"${m}\"" }.join(', ') %> )
+include "/etc/lighttpd/mime.conf"
+
+server.username      = "lighttpd"
+server.groupname     = "lighttpd"
+server.pid-file      = "/run/lighttpd.pid"
+server.errorlog      = var.logdir + "/error.log"
+accesslog.filename   = var.logdir + "/access.log"
+server.port          = <%= $redirect ? { true => 80, default => $port } %>
+server.document-root = "<%= $binhost_dir %>"
+server.follow-symlink = "enable"
+dir-listing.activate = "disable"
+<% if $auth_user_file { -%>
+
+auth.backend                   = "htpasswd"
+auth.backend.htpasswd.userfile = "<%= $auth_user_file %>"
+auth.require = ( "/" => ( "method" => "basic", "realm" => "<%= $auth_name %>", "require" => "valid-user" ) )
+<% } -%>
+<% if $ssl and $redirect { -%>
+
+$SERVER["socket"] == ":<%= $port %>" {
+    ssl.engine  = "enable"
+    ssl.pemfile = "<%= $ssl_cert %>"
+    ssl.privkey = "<%= $ssl_key %>"
+}
+
+$HTTP["scheme"] == "http" {
+    url.redirect = ( "" => "https://<%= $servername %><%= $port_suffix %>${url.path}${qsa}" )
+}
+<% } elsif $ssl { -%>
+
+ssl.engine  = "enable"
+ssl.pemfile = "<%= $ssl_cert %>"
+ssl.privkey = "<%= $ssl_key %>"
+<% } -%>

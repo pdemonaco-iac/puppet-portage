@@ -8,7 +8,7 @@
 
 * [`portage`](#portage): Manages the host's Portage configuration as the `host` portage::target.
 * [`portage::buildhost`](#portage--buildhost): Manages the build host: one portage::target per chroot, the signing key and target-emerge.
-* [`portage::buildhost::binhost`](#portage--buildhost--binhost): Serves the published binary packages to consumers over HTTP(S) with Apache.
+* [`portage::buildhost::binhost`](#portage--buildhost--binhost): Serves the published binary packages to consumers over HTTP(S) with a stock Gentoo web server.
 * [`portage::buildhost::mirror`](#portage--buildhost--mirror): Serves the published repository snapshot over rsyncd.
 * [`portage::buildhost::publish`](#portage--buildhost--publish): Installs the portage-publish script, the served layout and an optional cron job.
 * [`portage::buildhost::signing`](#portage--buildhost--signing): Installs the binpkg signing key into each build target root.
@@ -419,12 +419,24 @@ Default value: `'/var/cache/portage-targets'`
 
 ### <a name="portage--buildhost--binhost"></a>`portage::buildhost::binhost`
 
-One apache::vhost serves `binhost_dir` read-only, so each target's packages
-are at `<scheme>://<servername>/<target>/`, the `sync_uri` of a consumer's
-binrepo. Only the published copy is served: the live per-target PKGDIRs
-under `pkgdir_root` are never exposed, and `binhost_dir` may not overlap
-them. Apache itself is configured through the `apache` class (Hiera
-`apache::*`); set `manage_apache` to false to declare it elsewhere.
+`binhost_dir` is served read-only, so each target's packages are at
+`<scheme>://<servername>/<target>/`, the `sync_uri` of a consumer's binrepo.
+Only the published copy is served: the live per-target PKGDIRs under
+`pkgdir_root` are never exposed, and `binhost_dir` may not overlap them.
+
+The server is installed at default USE; no make.conf or package.use entries
+are written, so the package comes from the Gentoo binhost with no rebuild.
+
+* `lighttpd` (default): the module owns `/etc/lighttpd/lighttpd.conf`, a
+  complete config for a dedicated binhost, checked with `lighttpd -tt`
+  before it is installed.
+* `apache`: the module owns only the drop-in
+  `/etc/apache2/vhosts.d/50_portage-binhost.conf`; a change runs
+  `apache2ctl configtest` before a graceful restart.
+* `none`: nothing is managed, for hosts that serve `binhost_dir` some other way.
+
+The other server is never removed; switching is a manual step, since both
+bind port 80.
 
 #### Parameters
 
@@ -441,7 +453,9 @@ The following parameters are available in the `portage::buildhost::binhost` clas
 * [`port`](#-portage--buildhost--binhost--port)
 * [`auth_user_file`](#-portage--buildhost--binhost--auth_user_file)
 * [`auth_name`](#-portage--buildhost--binhost--auth_name)
-* [`manage_apache`](#-portage--buildhost--binhost--manage_apache)
+* [`server`](#-portage--buildhost--binhost--server)
+* [`manage_server`](#-portage--buildhost--binhost--manage_server)
+* [`config_file`](#-portage--buildhost--binhost--config_file)
 
 ##### <a name="-portage--buildhost--binhost--binhost_dir"></a>`binhost_dir`
 
@@ -463,7 +477,7 @@ Default value: `'/var/cache/portage-targets'`
 
 Data type: `Stdlib::Fqdn`
 
-Virtual host name consumers use in their binrepo `sync_uri`.
+Host name consumers use in their binrepo `sync_uri`.
 
 Default value: `$facts['networking']['fqdn']`
 
@@ -479,7 +493,7 @@ Default value: `false`
 
 Data type: `Optional[Stdlib::Unixpath]`
 
-TLS certificate; required when `ssl` is true.
+TLS certificate; required when `ssl` is true. Under lighttpd, a full-chain file.
 
 Default value: `undef`
 
@@ -495,7 +509,7 @@ Default value: `undef`
 
 Data type: `Optional[Stdlib::Unixpath]`
 
-Optional TLS certificate chain.
+Optional TLS certificate chain; Apache only.
 
 Default value: `undef`
 
@@ -503,7 +517,7 @@ Default value: `undef`
 
 Data type: `Boolean`
 
-With `ssl`, add a port 80 vhost that redirects to HTTPS.
+With `ssl`, redirect port 80 to HTTPS.
 
 Default value: `true`
 
@@ -511,7 +525,7 @@ Default value: `true`
 
 Data type: `Optional[Stdlib::Port]`
 
-Port of the binhost vhost; defaults to 443 with `ssl`, 80 otherwise.
+Port of the binhost; defaults to 443 with `ssl`, 80 otherwise.
 
 Default value: `undef`
 
@@ -532,13 +546,30 @@ Basic authentication realm.
 
 Default value: `'Portage binhost'`
 
-##### <a name="-portage--buildhost--binhost--manage_apache"></a>`manage_apache`
+##### <a name="-portage--buildhost--binhost--server"></a>`server`
+
+Data type: `Enum['lighttpd', 'apache', 'none']`
+
+Web server serving `binhost_dir`.
+
+Default value: `'lighttpd'`
+
+##### <a name="-portage--buildhost--binhost--manage_server"></a>`manage_server`
 
 Data type: `Boolean`
 
-Include the `apache` class.
+Install the server package and keep its service running; false manages
+only the config file.
 
 Default value: `true`
+
+##### <a name="-portage--buildhost--binhost--config_file"></a>`config_file`
+
+Data type: `Optional[Stdlib::Unixpath]`
+
+Config file to manage; defaults to the backend's path above.
+
+Default value: `undef`
 
 ### <a name="portage--buildhost--mirror"></a>`portage::buildhost::mirror`
 
@@ -1355,6 +1386,9 @@ listed below are accepted, so nothing is silently dropped. Prefer
 
 The values are read when the host portage::target is evaluated, so declare
 the shim from a class (as apache does), not from inside a defined type.
+
+portage::buildhost::binhost does not use puppetlabs-apache and never triggers
+this shim; it stays for nodes that use puppetlabs-apache for other sites.
 
 #### Parameters
 

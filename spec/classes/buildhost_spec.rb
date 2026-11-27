@@ -69,7 +69,7 @@ describe 'portage::buildhost' do
     it { is_expected.to contain_class('portage::buildhost::mirror').with(repos: ['gentoo'], mirror_dir: '/srv/portage-mirror') }
     it { is_expected.to contain_service('rsyncd').with(ensure: 'running', enable: true) }
     it { is_expected.to contain_class('portage::buildhost::binhost').with(binhost_dir: '/srv/binhost', pkgdir_root: '/var/cache/portage-targets') }
-    it { is_expected.to contain_apache__vhost('portage-binhost-80').with_docroot('/srv/binhost') }
+    it { is_expected.to contain_file('/etc/lighttpd/lighttpd.conf').with_content(%r{^server.document-root = "/srv/binhost"$}) }
   end
 
   context 'without publish' do
@@ -86,7 +86,7 @@ describe 'portage::buildhost' do
 
     it { is_expected.to compile.with_all_deps }
     it { is_expected.not_to contain_class('portage::buildhost::binhost') }
-    it { is_expected.not_to contain_class('apache') }
+    it { is_expected.not_to contain_package('www-servers/lighttpd') }
   end
 
   context 'without mirror' do

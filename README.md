@@ -43,11 +43,12 @@ Managed per target: `make.conf` (rendered from a single hash), the
 * Files and directories under `/etc/portage` of each target root. Managed
   directories are **purged by default**; `/etc/portage/gnupg` is never purged.
   Run `--noop` before the first apply on an existing node.
-* On the build host: `rsyncd` serving `/srv/portage-mirror/*`, an Apache
-  virtual host serving `/srv/binhost`, the `target-emerge` chroot wrapper, the
+* On the build host: `rsyncd` serving `/srv/portage-mirror/*`, lighttpd
+  (or an Apache drop-in vhost) serving `/srv/binhost`, the `target-emerge` chroot wrapper, the
   `portage-publish` script, and the binpkg signing key.
 * The `exec`s are: a `refreshonly` `emaint sync -r <name>` for host-rooted
-  targets; on the build host, a `gpg --import` of the binpkg signing key that
+  targets; on the build host, a `refreshonly` `apache2ctl configtest` with the
+  Apache binhost backend, a `gpg --import` of the binpkg signing key that
   runs only while the key is missing from a root's signing GnuPG home; and, for
   `portage::binhost_key`, `getuto` (only while `/etc/portage/gnupg` does not
   exist) and an import plus local signature of the binhost key (only while the
@@ -59,11 +60,10 @@ Managed per target: `make.conf` (rendered from a single hash), the
 * Gentoo on x86-64. Other architectures are out of scope.
 * Stage3 bootstrap of build chroots is manual or scripted outside this module.
 * Modules: `puppetlabs/stdlib`, `puppetlabs/cron_core` (for the optional
-  `portage::buildhost::publish` cron job) and `puppetlabs/apache` (with its
-  dependencies `puppetlabs/concat` and `puppet/archive`) for the build host's
-  binhost.
-* On Gentoo, `puppetlabs/apache` declares the legacy `gentoo/portage` API
-  `portage::makeconf { 'apache2_mpms': }`. This module provides that define as a
+  `portage::buildhost::publish` cron job). The build host's binhost uses the
+  stock Gentoo `www-servers/lighttpd` or `www-servers/apache` at default USE.
+* If a node uses `puppetlabs/apache` for other sites: on Gentoo it declares the
+  legacy `gentoo/portage` API `portage::makeconf { 'apache2_mpms': }`. This module provides that define as a
   shim and writes `APACHE2_MPMS` and `APACHE2_MODULES` into the host's
   `make.conf`, so do not also install the old `gentoo/portage` module.
 
@@ -169,22 +169,47 @@ portage::buildhost::publish::cron_schedule:
   hour: '2'
 portage::buildhost::mirror::hosts_allow: ['192.0.2.0/24']
 portage::buildhost::binhost::ssl: true
-portage::buildhost::binhost::ssl_cert: /etc/ssl/apache2/binhost.crt
-portage::buildhost::binhost::ssl_key: /etc/ssl/apache2/binhost.key
-apache::default_vhost: false
+portage::buildhost::binhost::servername: buildhost.example.org
+portage::buildhost::binhost::ssl_cert: /etc/ssl/lighttpd/binhost-fullchain.pem
+portage::buildhost::binhost::ssl_key: /etc/ssl/lighttpd/binhost.key
 ```
 
 Targets default to `FEATURES="getbinpkg buildpkg binpkg-signing"` and an
 upstream binrepo with signature verification. `portage-publish` copies the
 repositories to `/srv/portage-mirror/<repo>` (served by rsyncd) and each
 target's binpkgs to `/srv/binhost/<target>`. `portage::buildhost::binhost`
-serves `/srv/binhost` read-only through an `apache::vhost`, so each target is
-at `https://<servername>/<target>/`, the consumers' `binrepos` `sync_uri`. The
+serves `/srv/binhost` read-only, so each target is at
+`https://<servername>/<target>/`, the consumers' `binrepos` `sync_uri`. The
 live per-target PKGDIRs are never served. TLS (with an HTTP to HTTPS redirect)
 and HTTP basic authentication (`auth_user_file`, an htpasswd file you manage;
-consumers put the credentials in their `sync_uri`) are optional. Apache itself
-is configured through the `apache` class in Hiera; set
-`portage::buildhost::binhost::manage_apache: false` if you declare it elsewhere.
+consumers put the credentials in their `sync_uri`) are optional.
+
+The web server is chosen with `portage::buildhost::binhost::server` and is
+installed at default USE, so no make.conf or `package.use` entries are written
+and the package installs from the Gentoo binhost without a rebuild:
+
+* `lighttpd` (default), for a dedicated binhost: the module owns
+  `/etc/lighttpd/lighttpd.conf`, a complete config checked with
+  `lighttpd -tt` before it is installed. lighttpd reads intermediates from
+  `ssl_cert`, so pass a full-chain certificate; `ssl_chain` is rejected.
+* `apache`, for a binhost sharing Apache with other sites: the module owns only
+  `/etc/apache2/vhosts.d/50_portage-binhost.conf`, which the stock `httpd.conf`
+  includes. A change runs `apache2ctl configtest`, then `apache2ctl graceful`;
+  a failing test fails the run and leaves the running server alone.
+* `none`: nothing is managed, for hosts that serve `/srv/binhost` some other way.
+
+`manage_server: false` manages only the config file (`config_file` overrides
+its path). The class never removes the other server; both bind port 80, so
+switching is a manual step:
+
+* **From puppetlabs-apache to lighttpd:** `rc-service apache2 stop; rc-update
+  del apache2` (or `systemctl disable --now apache2`), then
+  `emerge --deselect www-servers/apache && emerge --depclean`.
+* **From puppetlabs-apache to the Apache backend:**
+  `rm -r /etc/apache2 && emerge --oneshot --noconfmem www-servers/apache`
+  restores the stock config.
+* **Either way:** leftover `APACHE2_*` lines disappear from make.conf on the
+  next run. This class no longer triggers the `portage::makeconf` shim.
 
 ### Bootstrapping a build target
 

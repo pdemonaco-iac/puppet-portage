@@ -10,6 +10,9 @@
 # The values are read when the host portage::target is evaluated, so declare
 # the shim from a class (as apache does), not from inside a defined type.
 #
+# portage::buildhost::binhost does not use puppetlabs-apache and never triggers
+# this shim; it stays for nodes that use puppetlabs-apache for other sites.
+#
 # @param content
 #   Value of the variable; arrays are space-joined.
 # @param ensure
