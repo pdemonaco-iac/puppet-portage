@@ -221,6 +221,48 @@ before the first run. For a target named `desktop` in
 Keep the target's profile aligned with the upstream binhost's (23.0, the same
 init system) to maximise binary package hits, and keep GCC current.
 
+#### Seeding a target's world file from a consumer
+
+A stage3's world file starts empty. Every Gentoo node reports the structured
+fact `portage_world`, read from `/var/lib/portage/world` and
+`/var/lib/portage/world_sets` (comments and blank lines skipped, entries
+stripped, sorted and unique; a missing file gives `[]`, an unreadable one
+leaves the fact unresolved):
+
+```json
+{ "world": ["app-editors/neovim", "www-client/firefox"], "world_sets": ["@tools-shell"] }
+```
+
+A build host profile can read a consumer's fact from PuppetDB and write it into
+the target, so the target's package list follows the consumer's after one
+agent run:
+
+```puppet
+$rows = puppetdb_query(['from', 'facts', ['and',
+  ['=', 'certname', 'consumer.example.org'],
+  ['=', 'name', 'portage_world']]])
+unless $rows.empty {
+  $world = $rows[0]['value']
+  file {
+    default:
+      ensure => file,
+      owner  => 'root',
+      group  => 'root',
+      mode   => '0644',
+      ;
+    '/var/lib/portage-targets/desktop/var/lib/portage/world':
+      content => $world['world'].map |$a| { "${a}\n" }.join,
+      ;
+    '/var/lib/portage-targets/desktop/var/lib/portage/world_sets':
+      content => $world['world_sets'].map |$s| { "${s}\n" }.join,
+      ;
+  }
+}
+```
+
+Nothing changes in how packages are installed on the consumer; the next
+`target-emerge desktop --update --deep --newuse @world` builds its list.
+
 ### Build host signing key
 
 The build host signs binpkgs with a dedicated key that has no passphrase.
