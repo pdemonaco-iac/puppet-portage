@@ -10,9 +10,11 @@
 # @param targets
 #   Chroot name mapped to its portage::target parameters.
 # @param signing
-#   Install the binpkg signing key into every target (portage::buildhost::signing)
-#   and add `binpkg-signing` and its settings to every target's make.conf. Has
-#   no effect while `targets` is empty.
+#   Install the binpkg signing key into every target (portage::buildhost::signing),
+#   add `binpkg-signing` and its settings to every target's make.conf, and add
+#   the public key as the `buildhost-signing` entry of every target's
+#   `binhost_keys` so built binpkgs pass verification. `key_id` must then be
+#   the full 40-hex fingerprint. Has no effect while `targets` is empty.
 # @param upstream_binrepo
 #   Parameters of the `upstream` portage::binrepo added to every target;
 #   `sync_uri` is required.
@@ -69,8 +71,19 @@ class portage::buildhost (
       roots => $roots,
     }
     $signing_conf = $portage::buildhost::signing::make_conf
+    $fingerprint = $portage::buildhost::signing::fingerprint
+    unless $fingerprint =~ /\A[0-9A-F]{40}\z/ {
+      fail("portage::buildhost::signing::key_id must be the full 40-hex fingerprint so targets can trust the key, got '${fingerprint}'")
+    }
+    $signing_key = {
+      'buildhost-signing' => {
+        'fingerprint' => $fingerprint,
+        'public_key'  => $portage::buildhost::signing::public_key,
+      },
+    }
   } else {
     $signing_conf = {}
+    $signing_key = {}
   }
 
   $features = ['getbinpkg', 'buildpkg'] + $signing_conf.get('FEATURES', [])
@@ -85,9 +98,15 @@ class portage::buildhost (
   $targets.each |$name, $params| {
     $make_conf = { 'FEATURES' => $features } + ($signing_conf - 'FEATURES') + $params.get('make_conf', {})
     $binrepos = { 'upstream' => $upstream_binrepo } + $params.get('binrepos', {})
+    $binhost_keys = $signing_key + $params.get('binhost_keys', {})
 
     portage::target { $name:
-      * => $params + { 'root' => "${targets_dir}/${name}", 'make_conf' => $make_conf, 'binrepos' => $binrepos },
+      * => $params + {
+        'root'         => "${targets_dir}/${name}",
+        'make_conf'    => $make_conf,
+        'binrepos'     => $binrepos,
+        'binhost_keys' => $binhost_keys,
+      },
     }
 
     file { "${pkgdir_root}/${name}":

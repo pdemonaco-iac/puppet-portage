@@ -9,4 +9,4 @@ portage::buildhost::signing::public_key: |
 
   publicpublic
   -----END PGP PUBLIC KEY BLOCK-----
-portage::buildhost::signing::key_id: '0x40DCF18E97150795'
+portage::buildhost::signing::key_id: '0xb72973f05d174ce284f8e7b050073307957a3765!'

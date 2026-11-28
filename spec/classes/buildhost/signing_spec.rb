@@ -47,7 +47,18 @@ describe 'portage::buildhost::signing' do
         notify { 'home': message => $conf['BINPKG_GPG_SIGNING_GPG_HOME'] }
         notify { 'key': message => $conf['BINPKG_GPG_SIGNING_KEY'] }
         notify { 'public': message => $portage::buildhost::signing::public_key }
+        notify { 'fingerprint': message => $portage::buildhost::signing::fingerprint }
       PP
+    end
+
+    it { is_expected.to contain_notify('fingerprint').with_message('40DCF18E97150795') }
+
+    ['0xb72973f05d174ce284f8e7b050073307957a3765', 'B72973F05D174CE284F8E7B050073307957A3765!', '0xB72973F05D174CE284F8E7B050073307957A3765!'].each do |id|
+      context "with key_id #{id}" do
+        let(:params) { super().merge(key_id: id) }
+
+        it { is_expected.to contain_notify('fingerprint').with_message('B72973F05D174CE284F8E7B050073307957A3765') }
+      end
     end
 
     it { is_expected.to contain_notify('features').with_message('binpkg-signing') }

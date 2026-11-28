@@ -326,9 +326,11 @@ Default value: `{}`
 
 Data type: `Boolean`
 
-Install the binpkg signing key into every target (portage::buildhost::signing)
-and add `binpkg-signing` and its settings to every target's make.conf. Has
-no effect while `targets` is empty.
+Install the binpkg signing key into every target (portage::buildhost::signing),
+add `binpkg-signing` and its settings to every target's make.conf, and add
+the public key as the `buildhost-signing` entry of every target's
+`binhost_keys` so built binpkgs pass verification. `key_id` must then be
+the full 40-hex fingerprint. Has no effect while `targets` is empty.
 
 Default value: `true`
 
@@ -864,9 +866,11 @@ the signing key, imported once with `gpg --import`. Portage signs with it
 when the target's make.conf carries `$make_conf` (see below). The private
 key is a Sensitive value and is redacted from catalogs, reports and logs.
 
-`$make_conf` and `$public_key` are exposed for portage::buildhost, which
-merges `$make_conf` into every target's make.conf, and for distribution to
-consumers.
+`$make_conf`, `$public_key` and `$fingerprint` are exposed for
+portage::buildhost, which merges `$make_conf` into every target's make.conf
+and imports the public key into every target's verification keyring, and for
+distribution to consumers. `$fingerprint` is `key_id` without any `0x` prefix
+or `!` suffix, in upper case.
 
 The private key is never purged: the GnuPG home lives beside, not inside,
 any directory this module purges, and /etc/portage/gnupg (the getuto
@@ -879,7 +883,7 @@ keyring used for verification) is untouched.
 ```puppet
 portage::buildhost::signing::roots:
   - /var/lib/portage-targets/stage3
-portage::buildhost::signing::key_id: '0x40DCF18E97150795'
+portage::buildhost::signing::key_id: 'B72973F05D174CE284F8E7B050073307957A3765'
 portage::buildhost::signing::public_key: |
   -----BEGIN PGP PUBLIC KEY BLOCK-----
   ...
@@ -912,7 +916,8 @@ ASCII-armored public key matching `private_key`.
 Data type: `Pattern[/\A(0x)?[0-9A-Fa-f]{16,40}!?\z/]`
 
 Key ID or fingerprint Portage signs with (BINPKG_GPG_SIGNING_KEY); the
-key must be usable without a passphrase.
+key must be usable without a passphrase. portage::buildhost requires the
+full 40-hex fingerprint, since its targets import the key.
 
 ##### <a name="-portage--buildhost--signing--roots"></a>`roots`
 

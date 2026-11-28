@@ -300,7 +300,7 @@ Generate it on a trusted machine, not on the build host:
 ```shell
 gpg --homedir "$(mktemp -d)" --batch --passphrase '' \
     --quick-generate-key 'Binpkg signing <binpkg@example.org>' ed25519 sign never
-gpg --list-secret-keys --keyid-format long          # note the key ID or fingerprint
+gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}'  # key_id
 gpg --armor --export-secret-keys <key-id>           # private_key
 gpg --armor --export <key-id>                       # public_key
 ```
@@ -309,7 +309,7 @@ Encrypt the private key with [hiera-eyaml](https://github.com/voxpupuli/hiera-ey
 (`eyaml encrypt -s` or `-f`), then set the data for `portage::buildhost::signing`:
 
 ```yaml
-portage::buildhost::signing::key_id: '0x40DCF18E97150795'
+portage::buildhost::signing::key_id: 'B72973F05D174CE284F8E7B050073307957A3765'
 portage::buildhost::signing::public_key: |
   -----BEGIN PGP PUBLIC KEY BLOCK-----
   ...
@@ -323,7 +323,16 @@ catalogs, reports or logs. Each root gets a `0700` GnuPG home at
 the `FEATURES="binpkg-signing"`, `BINPKG_GPG_SIGNING_GPG_HOME` and
 `BINPKG_GPG_SIGNING_KEY` settings for every signing target, and
 `portage::buildhost::signing::public_key` is the key to distribute to
-consumers. Supporting documentation:
+consumers.
+
+Targets trust the key automatically: `portage::buildhost` adds it as the
+`buildhost-signing` entry of every target's `binhost_keys`, so it is imported
+into the target's `/etc/portage/gnupg` and the binpkgs the target builds pass
+Portage's signature check. A target's own `binhost_keys` entries are kept, and
+one named `buildhost-signing` replaces the default. Because of this, `key_id`
+must be the full 40-hex fingerprint (a `0x` prefix, lower case and a trailing
+`!` are accepted); a 16-hex long key ID fails the catalog. Supporting
+documentation:
 
 * [Gentoo wiki: Binary package guide](https://wiki.gentoo.org/wiki/Binary_package_guide)
   (signing and verifying binpkgs)

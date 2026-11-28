@@ -3,6 +3,11 @@
 require 'open3'
 require 'spec_helper'
 
+SIGNING_FPR = 'B72973F05D174CE284F8E7B050073307957A3765'
+SIGNING_PUBLIC_KEY = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\npublicpublic\n-----END PGP PUBLIC KEY BLOCK-----\n"
+OTHER_FPR = '0123456789ABCDEF0123456789ABCDEF01234567'
+OTHER_PUBLIC_KEY = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nother\n-----END PGP PUBLIC KEY BLOCK-----\n"
+
 describe 'portage::buildhost' do
   let(:facts) do
     {
@@ -126,11 +131,53 @@ describe 'portage::buildhost' do
       %w[desktop server].each do |name|
         is_expected.to contain_file("/var/lib/portage-targets/#{name}/etc/portage/make.conf")
           .with_content(%r{^BINPKG_GPG_SIGNING_GPG_HOME="/etc/portage/binpkg-signing"$})
-          .with_content(%r{^BINPKG_GPG_SIGNING_KEY="0x40DCF18E97150795"$})
+          .with_content(%r{^BINPKG_GPG_SIGNING_KEY="0xb72973f05d174ce284f8e7b050073307957a3765!"$})
       end
     end
 
     it { is_expected.to contain_file('/var/lib/portage-targets/desktop/etc/portage/make.conf').with_content(%r{^FEATURES="getbinpkg buildpkg binpkg-signing"$}) }
+
+    %w[desktop server].each do |name|
+      it { is_expected.to contain_portage__target(name).with_binhost_keys('buildhost-signing' => { 'fingerprint' => SIGNING_FPR, 'public_key' => SIGNING_PUBLIC_KEY }) }
+      it { is_expected.to contain_file("/var/lib/portage-targets/#{name}/etc/portage/binhost-keys/buildhost-signing.asc").with_content(SIGNING_PUBLIC_KEY) }
+
+      it do
+        is_expected.to contain_exec("import binhost key #{SIGNING_FPR} into /var/lib/portage-targets/#{name}")
+          .that_requires("Exec[getuto /var/lib/portage-targets/#{name}]")
+      end
+    end
+
+    context 'with a target that sets its own binhost_keys' do
+      let(:targets) do
+        super().merge(
+          'desktop' => { 'binhost_keys' => { 'extra' => { 'fingerprint' => OTHER_FPR, 'public_key' => OTHER_PUBLIC_KEY } } },
+          'server' => { 'binhost_keys' => { 'buildhost-signing' => { 'fingerprint' => OTHER_FPR, 'public_key' => OTHER_PUBLIC_KEY } } },
+        )
+      end
+
+      it { is_expected.to compile.with_all_deps }
+
+      it do
+        is_expected.to contain_portage__target('desktop').with_binhost_keys(
+          'buildhost-signing' => { 'fingerprint' => SIGNING_FPR, 'public_key' => SIGNING_PUBLIC_KEY },
+          'extra' => { 'fingerprint' => OTHER_FPR, 'public_key' => OTHER_PUBLIC_KEY },
+        )
+      end
+
+      it { is_expected.to contain_portage__target('server').with_binhost_keys('buildhost-signing' => { 'fingerprint' => OTHER_FPR, 'public_key' => OTHER_PUBLIC_KEY }) }
+      it { is_expected.not_to contain_exec("import binhost key #{SIGNING_FPR} into /var/lib/portage-targets/server") }
+    end
+
+    context 'with a 16-hex key_id' do
+      let(:hiera_config) { 'spec/hiera_buildhost_signing_long_id.yaml' }
+
+      it { is_expected.to compile.and_raise_error(%r{key_id must be the full 40-hex fingerprint}) }
+    end
+  end
+
+  context 'without signing' do
+    it { is_expected.to contain_portage__target('desktop').with_binhost_keys({}) }
+    it { is_expected.not_to contain_file('/var/lib/portage-targets/desktop/etc/portage/binhost-keys/buildhost-signing.asc') }
   end
 
   context 'with a target name that is not a valid chroot name' do
