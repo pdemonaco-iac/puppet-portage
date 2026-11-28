@@ -1,4 +1,4 @@
-# @summary Manages the build host: one portage::target per chroot, the signing key and target-emerge.
+# @summary Manages the build host: one portage::target per chroot, the signing key, target-emerge and target-shell.
 #
 # Each key of `targets` is a chroot under /var/lib/portage-targets; bootstrapping
 # its stage3 is out of scope. A target's hash takes the portage::target
@@ -28,9 +28,12 @@
 #   Serve the published binary packages over HTTP(S) (portage::buildhost::binhost).
 #   With `publish` it serves publish's `binhost_dir`.
 # @param manage_wrapper
-#   Install the target-emerge wrapper.
+#   Install the target-emerge and target-shell wrappers.
 # @param wrapper_path
-#   Where to install the wrapper.
+#   Where to install target-emerge.
+# @param shell_wrapper_path
+#   Where to install target-shell, which sets up the same chroot mounts and
+#   opens an interactive root shell (or runs a given command) in a target.
 # @param repos_dir
 #   Host repository directory, bind-mounted read-only into every chroot.
 # @param distfiles_dir
@@ -59,6 +62,7 @@ class portage::buildhost (
   Boolean $binhost = true,
   Boolean $manage_wrapper = true,
   Stdlib::Unixpath $wrapper_path = '/usr/local/sbin/target-emerge',
+  Stdlib::Unixpath $shell_wrapper_path = '/usr/local/sbin/target-shell',
   Stdlib::Unixpath $repos_dir = '/var/db/repos',
   Stdlib::Unixpath $distfiles_dir = '/var/cache/distfiles',
   Stdlib::Unixpath $pkgdir_root = '/var/cache/portage-targets',
@@ -170,6 +174,14 @@ class portage::buildhost (
       group   => 'root',
       mode    => '0755',
       content => epp('portage/target-emerge.epp', $wrapper_params),
+    }
+
+    file { $shell_wrapper_path:
+      ensure  => file,
+      owner   => 'root',
+      group   => 'root',
+      mode    => '0755',
+      content => epp('portage/target-emerge.epp', $wrapper_params + { 'mode' => 'shell' }),
     }
   }
 }

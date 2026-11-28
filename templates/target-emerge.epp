@@ -1,10 +1,17 @@
-<%- | Stdlib::Unixpath $targets_dir, Stdlib::Unixpath $repos_dir, Stdlib::Unixpath $distfiles_dir, Stdlib::Unixpath $pkgdir_root | -%>
+<%- | Stdlib::Unixpath $targets_dir, Stdlib::Unixpath $repos_dir, Stdlib::Unixpath $distfiles_dir, Stdlib::Unixpath $pkgdir_root, Enum['emerge', 'shell'] $mode = 'emerge' | -%>
 #!/bin/bash
 # This file is managed by Puppet. Local changes will be overwritten.
 #
+<% if $mode == 'shell' { -%>
+# Usage: target-shell <target> [command [arguments]]
+#
+# Opens an interactive root shell (or runs <command>) inside the chroot
+<% } else { -%>
 # Usage: target-emerge <target> <emerge arguments>
 #
-# Runs emerge inside the chroot <%= $targets_dir %>/<target> with transient bind
+# Runs emerge inside the chroot
+<% } -%>
+# <%= $targets_dir %>/<target> with transient bind
 # mounts: proc, sys, dev, the host's repositories (read-only), the shared
 # distfiles and the target's own PKGDIR, plus a fresh tmpfs on /run (with
 # /run/lock, which binpkg signing locks in). Everything is unmounted on exit.
@@ -15,8 +22,13 @@ repos_dir=<%= stdlib::shell_escape($repos_dir) %>
 distfiles_dir=<%= stdlib::shell_escape($distfiles_dir) %>
 pkgdir_root=<%= stdlib::shell_escape($pkgdir_root) %>
 
+<% if $mode == 'shell' { -%>
+if [[ $# -lt 1 ]]; then
+  echo "usage: ${0##*/} <target> [command [arguments]]" >&2
+<% } else { -%>
 if [[ $# -lt 2 ]]; then
   echo "usage: ${0##*/} <target> <emerge arguments>" >&2
+<% } -%>
   exit 64
 fi
 
@@ -78,5 +90,21 @@ bind /etc/resolv.conf "${root}/etc/resolv.conf" ro
 
 # Not exec'd, so that the EXIT trap unmounts afterwards.
 status=0
+<% if $mode == 'shell' { -%>
+if [[ $# -gt 0 ]]; then
+  chroot "$root" "$@" || status=$?
+else
+  # The rcfile lives on the chroot's transient /run, so it goes away on exit.
+  cat > "${root}/run/target-shell.rc" <<EOF
+source /etc/profile
+[[ -f ~/.bashrc ]] && source ~/.bashrc
+PS1="(target:${target}) \${PS1}"
+EOF
+  echo "Entering ${root}; exit the shell to unmount." >&2
+  chroot "$root" /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash \
+    TERM="${TERM:-linux}" /bin/bash --rcfile /run/target-shell.rc -i || status=$?
+fi
+<% } else { -%>
 chroot "$root" /usr/bin/emerge "$@" || status=$?
+<% } -%>
 exit "$status"

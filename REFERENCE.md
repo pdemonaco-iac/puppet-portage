@@ -7,7 +7,7 @@
 ### Classes
 
 * [`portage`](#portage): Manages the host's Portage configuration as the `host` portage::target.
-* [`portage::buildhost`](#portage--buildhost): Manages the build host: one portage::target per chroot, the signing key and target-emerge.
+* [`portage::buildhost`](#portage--buildhost): Manages the build host: one portage::target per chroot, the signing key, target-emerge and target-shell.
 * [`portage::buildhost::binhost`](#portage--buildhost--binhost): Serves the published binary packages to consumers over HTTP(S) with a stock Gentoo web server.
 * [`portage::buildhost::mirror`](#portage--buildhost--mirror): Serves the published repository snapshot over rsyncd.
 * [`portage::buildhost::publish`](#portage--buildhost--publish): Installs the portage-publish script, the served layout and an optional cron job.
@@ -310,6 +310,7 @@ The following parameters are available in the `portage::buildhost` class:
 * [`binhost`](#-portage--buildhost--binhost)
 * [`manage_wrapper`](#-portage--buildhost--manage_wrapper)
 * [`wrapper_path`](#-portage--buildhost--wrapper_path)
+* [`shell_wrapper_path`](#-portage--buildhost--shell_wrapper_path)
 * [`repos_dir`](#-portage--buildhost--repos_dir)
 * [`distfiles_dir`](#-portage--buildhost--distfiles_dir)
 * [`pkgdir_root`](#-portage--buildhost--pkgdir_root)
@@ -382,7 +383,7 @@ Default value: `true`
 
 Data type: `Boolean`
 
-Install the target-emerge wrapper.
+Install the target-emerge and target-shell wrappers.
 
 Default value: `true`
 
@@ -390,9 +391,18 @@ Default value: `true`
 
 Data type: `Stdlib::Unixpath`
 
-Where to install the wrapper.
+Where to install target-emerge.
 
 Default value: `'/usr/local/sbin/target-emerge'`
+
+##### <a name="-portage--buildhost--shell_wrapper_path"></a>`shell_wrapper_path`
+
+Data type: `Stdlib::Unixpath`
+
+Where to install target-shell, which sets up the same chroot mounts and
+opens an interactive root shell (or runs a given command) in a target.
+
+Default value: `'/usr/local/sbin/target-shell'`
 
 ##### <a name="-portage--buildhost--repos_dir"></a>`repos_dir`
 

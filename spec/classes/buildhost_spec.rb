@@ -30,6 +30,7 @@ describe 'portage::buildhost' do
 
     it { is_expected.to compile.with_all_deps }
     it { is_expected.to contain_file('/usr/local/sbin/target-emerge').with(ensure: 'file', mode: '0755', owner: 'root') }
+    it { is_expected.to contain_file('/usr/local/sbin/target-shell').with(ensure: 'file', mode: '0755', owner: 'root') }
     it { is_expected.not_to contain_class('portage::buildhost::signing') }
     it { is_expected.to contain_class('portage::buildhost::publish').with(targets: [], target_emerge: '/usr/local/sbin/target-emerge') }
   end
@@ -216,5 +217,33 @@ describe 'portage::buildhost' do
       _out, err, status = Open3.capture3('bash', '-n', stdin_data: wrapper)
       expect(status).to be_success, err
     end
+  end
+
+  describe 'target-shell wrapper' do
+    let(:params) { { targets: targets, signing: false, pkgdir_root: '/srv/pkgdirs' } }
+    let(:shell_wrapper) { catalogue.resource('File', '/usr/local/sbin/target-shell')[:content] }
+
+    it { expect(shell_wrapper).to include('# Usage: target-shell <target> [command [arguments]]') }
+    it { expect(shell_wrapper).to include("pkgdir_root=/srv/pkgdirs\n") }
+    it { expect(shell_wrapper).to include('bind "$repos_dir" "${root}${repos_dir}" ro') }
+    it { expect(shell_wrapper).to match(%r{^mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "\$\{root\}/run"$}) }
+    it { expect(shell_wrapper).to include('trap cleanup EXIT') }
+    it { expect(shell_wrapper).to include('chroot "$root" "$@"') }
+    it { expect(shell_wrapper).to include('/bin/bash --rcfile /run/target-shell.rc -i') }
+    it { expect(shell_wrapper).to include('PS1="(target:${target}) \${PS1}"') }
+    it { expect(shell_wrapper).not_to include('/usr/bin/emerge "$@"') }
+    it { expect(wrapper).not_to include('target-shell') }
+
+    it 'is valid bash' do
+      _out, err, status = Open3.capture3('bash', '-n', stdin_data: shell_wrapper)
+      expect(status).to be_success, err
+    end
+  end
+
+  describe 'without the wrappers' do
+    let(:params) { { targets: targets, signing: false, manage_wrapper: false } }
+
+    it { is_expected.not_to contain_file('/usr/local/sbin/target-emerge') }
+    it { is_expected.not_to contain_file('/usr/local/sbin/target-shell') }
   end
 end

@@ -44,7 +44,7 @@ Managed per target: `make.conf` (rendered from a single hash), the
   directories are **purged by default**; `/etc/portage/gnupg` is never purged.
   Run `--noop` before the first apply on an existing node.
 * On the build host: `rsyncd` serving `/srv/portage-mirror/*`, lighttpd
-  (or an Apache drop-in vhost) serving `/srv/binhost`, the `target-emerge` chroot wrapper, the
+  (or an Apache drop-in vhost) serving `/srv/binhost`, the `target-emerge` and `target-shell` chroot wrappers, the
   `portage-publish` script, and the binpkg signing key.
 * The `exec`s are: a `refreshonly` `emaint sync -r <name>` for host-rooted
   targets; on the build host, a `refreshonly` `apache2ctl configtest` with the
@@ -245,7 +245,12 @@ before the first run. For a target named `desktop` in
    compiled otherwise; see the
    [Binary package guide](https://wiki.gentoo.org/wiki/Binary_package_guide).
    If upstream signature verification fails because the target has no keyring
-   yet, run `chroot /var/lib/portage-targets/desktop getuto` once.
+   yet, run `target-shell desktop getuto` once.
+
+   To work inside a target interactively, `target-shell desktop` sets up the
+   same mounts and opens a root shell prompted `(target:desktop)`; exiting it
+   unmounts everything. `target-shell <target> <command>` runs one command
+   instead.
 
 Keep the target's profile aligned with the upstream binhost's (23.0, the same
 init system) to maximise binary package hits, and keep GCC current.
