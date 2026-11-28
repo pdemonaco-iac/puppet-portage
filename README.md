@@ -232,7 +232,11 @@ before the first run. For a target named `desktop` in
    `/usr/local/sbin/target-emerge`. The host syncs the repositories; chroots
    only see them read-only.
 4. Build with the wrapper, which sets up the
-   [chroot](https://wiki.gentoo.org/wiki/Chroot) bind mounts for the run:
+   [chroot](https://wiki.gentoo.org/wiki/Chroot) mounts for the run: `proc`,
+   `sys`, `dev`, the repositories (read-only), distfiles, the target's PKGDIR,
+   `resolv.conf`, and a fresh tmpfs on `/run` (with `/run/lock`, where binpkg
+   signing takes its GnuPG lock). The host's `/run` is never shared, and
+   nothing under the chroot's `/run` outlives the run:
 
    ```shell
    target-emerge desktop --update --deep --newuse @world

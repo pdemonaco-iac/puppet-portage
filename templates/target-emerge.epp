@@ -6,7 +6,8 @@
 #
 # Runs emerge inside the chroot <%= $targets_dir %>/<target> with transient bind
 # mounts: proc, sys, dev, the host's repositories (read-only), the shared
-# distfiles and the target's own PKGDIR. Everything is unmounted on exit.
+# distfiles and the target's own PKGDIR, plus a fresh tmpfs on /run (with
+# /run/lock, which binpkg signing locks in). Everything is unmounted on exit.
 set -euo pipefail
 
 targets_dir=<%= stdlib::shell_escape($targets_dir) %>
@@ -65,6 +66,9 @@ bind() {
 
 mount -t proc proc "${root}/proc"
 mounted+=("${root}/proc")
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "${root}/run"
+mounted+=("${root}/run")
+mkdir -p "${root}/run/lock"
 bind /sys "${root}/sys"
 bind /dev "${root}/dev"
 bind "$repos_dir" "${root}${repos_dir}" ro

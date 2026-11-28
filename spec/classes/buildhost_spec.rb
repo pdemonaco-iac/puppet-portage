@@ -147,6 +147,10 @@ describe 'portage::buildhost' do
     it { expect(wrapper).to include("distfiles_dir=/srv/distfiles\n") }
     it { expect(wrapper).to include("pkgdir_root=/srv/pkgdirs\n") }
     it { expect(wrapper).to include('mount -t proc proc "${root}/proc"') }
+    it { expect(wrapper).to match(%r{^mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "\$\{root\}/run"$}) }
+    it { expect(wrapper).to match(%r{^mounted\+=\("\$\{root\}/run"\)$}) }
+    it { expect(wrapper).to match(%r{^mkdir -p "\$\{root\}/run/lock"$}) }
+    it { expect(wrapper).not_to include('bind /run') }
     it { expect(wrapper).to include('bind /sys "${root}/sys"') }
     it { expect(wrapper).to include('bind /dev "${root}/dev"') }
     it { expect(wrapper).to include('bind "$repos_dir" "${root}${repos_dir}" ro') }
