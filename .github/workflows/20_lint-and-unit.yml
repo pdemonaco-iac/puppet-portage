@@ -32,6 +32,22 @@ jobs:
       - name: Run unit tests with the coverage threshold
         run: bundle exec rake spec
 
+  # Single required status check for the master ruleset
+  # (.github/settings/rulesets/default-protection.json).
+  all-checks-passed:
+    name: "All checks passed"
+    runs-on: ubuntu-latest
+    needs:
+      - puppet
+      - coverage
+    if: always()
+    steps:
+      - name: Check all jobs passed
+        run: |
+          if [[ "${{ needs.puppet.result }}" != "success" ]] || [[ "${{ needs.coverage.result }}" != "success" ]]; then
+            exit 1
+          fi
+
 #  acceptance:
 #    name: Acceptance Tests
 #    runs-on: ubuntu-latest
