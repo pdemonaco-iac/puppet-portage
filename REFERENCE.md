@@ -401,6 +401,9 @@ Data type: `Stdlib::Unixpath`
 
 Where to install target-shell, which sets up the same chroot mounts and
 opens an interactive root shell (or runs a given command) in a target.
+Both wrappers reuse mounts that are already present and unmount only when
+nothing else is chrooted into the target; `target-shell --keep-mounts`
+never unmounts.
 
 Default value: `'/usr/local/sbin/target-shell'`
 

@@ -34,6 +34,9 @@
 # @param shell_wrapper_path
 #   Where to install target-shell, which sets up the same chroot mounts and
 #   opens an interactive root shell (or runs a given command) in a target.
+#   Both wrappers reuse mounts that are already present and unmount only when
+#   nothing else is chrooted into the target; `target-shell --keep-mounts`
+#   never unmounts.
 # @param repos_dir
 #   Host repository directory, bind-mounted read-only into every chroot.
 # @param distfiles_dir

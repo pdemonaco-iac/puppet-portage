@@ -194,9 +194,16 @@ describe 'portage::buildhost' do
     it { expect(wrapper).to include("targets_dir=/var/lib/portage-targets\n") }
     it { expect(wrapper).to include("distfiles_dir=/srv/distfiles\n") }
     it { expect(wrapper).to include("pkgdir_root=/srv/pkgdirs\n") }
-    it { expect(wrapper).to include('mount -t proc proc "${root}/proc"') }
-    it { expect(wrapper).to match(%r{^mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "\$\{root\}/run"$}) }
-    it { expect(wrapper).to match(%r{^mounted\+=\("\$\{root\}/run"\)$}) }
+    it { expect(wrapper).to match(%r{^fs proc defaults "\$\{root\}/proc"$}) }
+    it { expect(wrapper).to match(%r{^fs tmpfs mode=0755,nosuid,nodev "\$\{root\}/run"$}) }
+    it { expect(wrapper).to include('mount -t "$type" -o "$opts" "$type" "$dest"') }
+    it { expect(wrapper).to include('is_mounted "$dest" && return') }
+    it { expect(wrapper).to include('findmnt --mountpoint "$1"') }
+    it { expect(wrapper).to include('exec 9>"/run/lock/portage-target-${target}.lock"') }
+    it { expect(wrapper).to match(%r{^flock -u 9$}) }
+    it { expect(wrapper).to include('if pid=$(in_use); then') }
+    it { expect(wrapper).to include('readlink "${proc}/root"') }
+    it { expect(wrapper).not_to include('--keep-mounts') }
     it { expect(wrapper).to match(%r{^mkdir -p "\$\{root\}/run/lock"$}) }
     it { expect(wrapper).not_to include('bind /run') }
     it { expect(wrapper).to include('bind /sys "${root}/sys"') }
@@ -207,7 +214,7 @@ describe 'portage::buildhost' do
     it { expect(wrapper).to include('mount -o remount,bind,ro "$dest"') }
     it { expect(wrapper).to include('trap cleanup EXIT') }
     it { expect(wrapper).to include('umount -R') }
-    it { expect(wrapper).to include('chroot "$root" /usr/bin/emerge "$@"') }
+    it { expect(wrapper).to include('chroot "$root" /usr/bin/emerge "$@" 9>&-') }
     it { is_expected.not_to contain_mount('/var/lib/portage-targets/desktop/proc') }
     it { is_expected.to contain_file('/srv/pkgdirs').with(ensure: 'directory') }
     it { is_expected.to contain_file('/srv/pkgdirs/desktop').with(ensure: 'directory') }
@@ -223,13 +230,15 @@ describe 'portage::buildhost' do
     let(:params) { { targets: targets, signing: false, pkgdir_root: '/srv/pkgdirs' } }
     let(:shell_wrapper) { catalogue.resource('File', '/usr/local/sbin/target-shell')[:content] }
 
-    it { expect(shell_wrapper).to include('# Usage: target-shell <target> [command [arguments]]') }
+    it { expect(shell_wrapper).to include('# Usage: target-shell [-k|--keep-mounts] <target> [command [arguments]]') }
     it { expect(shell_wrapper).to include("pkgdir_root=/srv/pkgdirs\n") }
     it { expect(shell_wrapper).to include('bind "$repos_dir" "${root}${repos_dir}" ro') }
-    it { expect(shell_wrapper).to match(%r{^mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "\$\{root\}/run"$}) }
+    it { expect(shell_wrapper).to match(%r{^fs tmpfs mode=0755,nosuid,nodev "\$\{root\}/run"$}) }
+    it { expect(shell_wrapper).to include('-k | --keep-mounts) keep_mounts=true; shift ;;') }
+    it { expect(shell_wrapper).to include('if [[ $keep_mounts == true ]]; then') }
     it { expect(shell_wrapper).to include('trap cleanup EXIT') }
-    it { expect(shell_wrapper).to include('chroot "$root" "$@"') }
-    it { expect(shell_wrapper).to include('/bin/bash --rcfile /run/target-shell.rc -i') }
+    it { expect(shell_wrapper).to include('chroot "$root" "$@" 9>&-') }
+    it { expect(shell_wrapper).to include('/bin/bash --rcfile /run/target-shell.rc -i 9>&-') }
     it { expect(shell_wrapper).to include('PS1="(target:${target}) \${PS1}"') }
     it { expect(shell_wrapper).not_to include('/usr/bin/emerge "$@"') }
     it { expect(wrapper).not_to include('target-shell') }

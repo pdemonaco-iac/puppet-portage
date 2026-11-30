@@ -248,9 +248,12 @@ before the first run. For a target named `desktop` in
    yet, run `target-shell desktop getuto` once.
 
    To work inside a target interactively, `target-shell desktop` sets up the
-   same mounts and opens a root shell prompted `(target:desktop)`; exiting it
-   unmounts everything. `target-shell <target> <command>` runs one command
-   instead.
+   same mounts and opens a root shell prompted `(target:desktop)`.
+   `target-shell <target> <command>` runs one command instead. Both wrappers
+   can run in the same target at once: a run reuses mount points that are
+   already mounted, and on exit unmounts only when no other process is still
+   chrooted into the target, so the last one out cleans up.
+   `target-shell --keep-mounts` (`-k`) leaves the mounts in place on exit.
 
 Keep the target's profile aligned with the upstream binhost's (23.0, the same
 init system) to maximise binary package hits, and keep GCC current.
