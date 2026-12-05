@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.0] - 2026-12-05
+
+
+### Feature
+
+- *(publish)* Add --no-sync and use --delete-delay for the repo mirror
+
+- *(publish)* Add --no-build to re-publish current files
+
+
+### Other
+
+- *(release)* Split Forge publish into its own workflow
+
+- Merge pull request #26 from pdemonaco-iac/fix_release_ci
+
+ci(release): split Forge publish into its own workflow
+
+
 ## [0.1.0] - 2026-12-05
 
 
