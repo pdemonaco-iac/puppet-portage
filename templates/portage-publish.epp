@@ -7,13 +7,16 @@
 #!/bin/bash
 # This file is managed by Puppet. Local changes will be overwritten.
 #
-# Usage: portage-publish
+# Usage: portage-publish [--no-sync] [--no-build]
 #
-# 1. Sync the host's repositories from upstream.
+# 1. Sync the host's repositories from upstream (skipped with --no-sync).
 # 2. Build @world in each target, one after the other.
 # 3. Only if every build succeeded, publish: rsync the repositories to the
 #    mirror and each target's binary packages to the binhost, then rebuild the
 #    binhost indexes.
+#
+# --no-build skips steps 1 and 2 and re-publishes the current repositories
+# and binary packages as they are.
 #
 # The repositories are published exactly as synced. Do not regenerate
 # metadata here: the published tree must stay byte-identical to what the
@@ -34,27 +37,44 @@ log() {
   printf '%s portage-publish: %s\n' "$(date -Is)" "$*"
 }
 
+sync=1
+build=1
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-sync) sync=0; shift ;;
+    --no-build) build=0; sync=0; shift ;;
+    *) echo "usage: ${0##*/} [--no-sync] [--no-build]" >&2; exit 64 ;;
+  esac
+done
+
 exec 9>"$lock_file"
 if ! flock -n 9; then
   log "another run holds ${lock_file}" >&2
   exit 75
 fi
 
-log "syncing repositories"
-emaint sync --auto
+if (( sync )); then
+  log "syncing repositories"
+  emaint sync --auto
+else
+  log "skipping repository sync"
+fi
 
 # Sequential on purpose: one target at a time keeps the build host's CPU,
 # memory and disk from being exhausted.
-for target in "${targets[@]}"; do
-  log "building ${emerge_args[*]} in ${target}"
-  "$target_emerge" "$target" "${emerge_args[@]}"
-done
-
-log "all builds succeeded, publishing"
+if (( build )); then
+  for target in "${targets[@]}"; do
+    log "building ${emerge_args[*]} in ${target}"
+    "$target_emerge" "$target" "${emerge_args[@]}"
+  done
+  log "all builds succeeded, publishing"
+else
+  log "skipping builds, re-publishing current files"
+fi
 
 for repo in "${repos[@]}"; do
   log "publishing repository ${repo}"
-  rsync --archive --delete --delay-updates "${repos_dir}/${repo}/" "${mirror_dir}/${repo}/"
+  rsync --archive --delete-delay --delay-updates "${repos_dir}/${repo}/" "${mirror_dir}/${repo}/"
 done
 
 for target in "${targets[@]}"; do

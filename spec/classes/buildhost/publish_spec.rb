@@ -34,14 +34,24 @@ describe 'portage::buildhost::publish' do
     it 'syncs, builds every target, then publishes repositories, binpkgs and indexes, in that order' do
       positions = [
         'emaint sync --auto',
-        '"$target_emerge" "$target" "${emerge_args[@]}"',
-        'rsync --archive --delete --delay-updates "${repos_dir}/${repo}/" "${mirror_dir}/${repo}/"',
+        '    "$target_emerge" "$target" "${emerge_args[@]}"',
+        'rsync --archive --delete-delay --delay-updates "${repos_dir}/${repo}/" "${mirror_dir}/${repo}/"',
         'rsync --archive --delete --delay-updates "${pkgdir_root}/${target}/" "${binhost_dir}/${target}/"',
         'PKGDIR="${binhost_dir}/${target}" emaint binhost --fix',
       ].map { |text| script.index(text) }
 
       expect(positions).to all(be_an(Integer))
       expect(positions).to eq(positions.sort)
+    end
+
+    it 'skips the sync with --no-sync' do
+      expect(script).to include('--no-sync) sync=0; shift ;;')
+      expect(script).to match(%r{if \(\( sync \)\); then\n  log "syncing repositories"\n  emaint sync --auto\n})
+    end
+
+    it 'skips the sync and the builds with --no-build' do
+      expect(script).to include('--no-build) build=0; sync=0; shift ;;')
+      expect(script).to match(%r{if \(\( build \)\); then\n  for target in "\$\{targets\[@\]\}"; do\n})
     end
 
     it 'stops before publishing when a build fails' do
