@@ -1,6 +1,6 @@
 {
   "name": "pdemon-portage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Phil DeMonaco",
   "license": "Apache-2.0",
   "summary": "Manages the configuration of the portage package manager on Gentoo",
