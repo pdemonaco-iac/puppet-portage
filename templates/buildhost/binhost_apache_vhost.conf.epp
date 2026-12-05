@@ -1,0 +1,51 @@
+<%- | Stdlib::Unixpath $binhost_dir, Stdlib::Fqdn $servername, Stdlib::Port $port, Boolean $ssl,
+      Optional[Stdlib::Unixpath] $ssl_cert, Optional[Stdlib::Unixpath] $ssl_key, Optional[Stdlib::Unixpath] $ssl_chain,
+      Boolean $redirect, Optional[Stdlib::Unixpath] $auth_user_file, String[1] $auth_name | -%>
+<%-
+  # Gentoo's stock config already listens on 80 and, with -D SSL, on 443.
+  $listen = !($port == 80 or ($ssl and $port == 443))
+  $port_suffix = $port ? { 443 => '', default => ":${port}" }
+-%>
+# Managed by Puppet (portage::buildhost::binhost)
+<% if $ssl { -%>
+<IfModule ssl_module>
+<% } -%>
+<% if $listen { -%>
+Listen <%= $port %>
+<% } -%>
+<VirtualHost *:<%= $port %>>
+    ServerName <%= $servername %>
+    DocumentRoot "<%= $binhost_dir %>"
+<% if $ssl { -%>
+
+    SSLEngine on
+    SSLCertificateFile "<%= $ssl_cert %>"
+    SSLCertificateKeyFile "<%= $ssl_key %>"
+<% if $ssl_chain { -%>
+    SSLCertificateChainFile "<%= $ssl_chain %>"
+<% } -%>
+<% } -%>
+
+    <Directory "<%= $binhost_dir %>">
+        Options -Indexes -ExecCGI -Includes +FollowSymLinks
+        AllowOverride None
+<% if $auth_user_file { -%>
+        AuthType Basic
+        AuthName "<%= $auth_name %>"
+        AuthUserFile "<%= $auth_user_file %>"
+        Require valid-user
+<% } else { -%>
+        Require all granted
+<% } -%>
+    </Directory>
+</VirtualHost>
+<% if $ssl { -%>
+</IfModule>
+<% } -%>
+<% if $redirect { -%>
+
+<VirtualHost *:80>
+    ServerName <%= $servername %>
+    Redirect permanent / https://<%= $servername %><%= $port_suffix %>/
+</VirtualHost>
+<% } -%>

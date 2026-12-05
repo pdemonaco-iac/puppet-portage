@@ -1,0 +1,2 @@
+---
+portage::buildhost::signing::key_id: '0x50073307957A3765'

@@ -1,0 +1,10 @@
+---
+version: 5
+defaults:
+  datadir: data
+  data_hash: yaml_data
+hierarchy:
+  - name: long key ID
+    path: buildhost_signing_long_id.yaml
+  - name: signing
+    path: buildhost_signing.yaml

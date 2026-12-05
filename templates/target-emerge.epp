@@ -1,0 +1,162 @@
+<%- | Stdlib::Unixpath $targets_dir, Stdlib::Unixpath $repos_dir, Stdlib::Unixpath $distfiles_dir, Stdlib::Unixpath $pkgdir_root, Enum['emerge', 'shell'] $mode = 'emerge' | -%>
+#!/bin/bash
+# This file is managed by Puppet. Local changes will be overwritten.
+#
+<% if $mode == 'shell' { -%>
+# Usage: target-shell [-k|--keep-mounts] <target> [command [arguments]]
+#
+# Opens an interactive root shell (or runs <command>) inside the chroot
+<% } else { -%>
+# Usage: target-emerge <target> <emerge arguments>
+#
+# Runs emerge inside the chroot
+<% } -%>
+# <%= $targets_dir %>/<target> with transient bind
+# mounts: proc, sys, dev, the host's repositories (read-only), the shared
+# distfiles and the target's own PKGDIR, plus a fresh tmpfs on /run (with
+# /run/lock, which binpkg signing locks in). Mount points that are already
+# mounted (another wrapper is running in the same target) are reused. On exit
+# everything is unmounted unless another process is still chrooted into the
+# target<% if $mode == 'shell' { %> or --keep-mounts was given<% } %>.
+set -euo pipefail
+
+targets_dir=<%= stdlib::shell_escape($targets_dir) %>
+repos_dir=<%= stdlib::shell_escape($repos_dir) %>
+distfiles_dir=<%= stdlib::shell_escape($distfiles_dir) %>
+pkgdir_root=<%= stdlib::shell_escape($pkgdir_root) %>
+
+keep_mounts=false
+<% if $mode == 'shell' { -%>
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    -k | --keep-mounts) keep_mounts=true; shift ;;
+    --) shift; break ;;
+    -*) echo "${0##*/}: unknown option: $1" >&2; exit 64 ;;
+    *) break ;;
+  esac
+done
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: ${0##*/} [-k|--keep-mounts] <target> [command [arguments]]" >&2
+<% } else { -%>
+if [[ $# -lt 2 ]]; then
+  echo "usage: ${0##*/} <target> <emerge arguments>" >&2
+<% } -%>
+  exit 64
+fi
+
+target=$1
+shift
+
+if [[ ! $target =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+  echo "${0##*/}: invalid target name: ${target}" >&2
+  exit 64
+fi
+
+root="${targets_dir}/${target}"
+pkgdir="${pkgdir_root}/${target}"
+
+if [[ ! -x "${root}/usr/bin/emerge" ]]; then
+  echo "${0##*/}: ${root} is not a bootstrapped Gentoo root" >&2
+  exit 66
+fi
+
+mkdir -p "${pkgdir}" "${distfiles_dir}"
+
+# Every mount point, in mount order; shared with concurrent runs on the target.
+points=()
+
+# Serialises mounting and unmounting across concurrent wrappers on the target.
+exec 9>"/run/lock/portage-target-${target}.lock"
+flock 9
+
+is_mounted() {
+  findmnt --mountpoint "$1" >/dev/null
+}
+
+in_use() {
+  local proc
+  for proc in /proc/[0-9]*; do
+    if [[ $(readlink "${proc}/root" 2>/dev/null || true) == "$root" ]]; then
+      echo "${proc#/proc/}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+cleanup() {
+  local i pid
+  flock 9
+  if [[ $keep_mounts == true ]]; then
+    echo "${0##*/}: leaving ${root} mounted" >&2
+    return
+  fi
+  if pid=$(in_use); then
+    echo "${0##*/}: ${root} is still in use (pid ${pid}); leaving it mounted" >&2
+    return
+  fi
+  for ((i = ${#points[@]} - 1; i >= 0; i--)); do
+    if is_mounted "${points[i]}"; then
+      umount -R "${points[i]}" || echo "${0##*/}: failed to unmount ${points[i]}" >&2
+    fi
+  done
+}
+trap cleanup EXIT
+
+fs() {
+  local type=$1 opts=$2 dest=$3
+  points+=("$dest")
+  is_mounted "$dest" && return
+  mount -t "$type" -o "$opts" "$type" "$dest"
+}
+
+bind() {
+  local source=$1 dest=$2 mode=${3:-rw}
+  points+=("$dest")
+  is_mounted "$dest" && return
+  if [[ -d $source ]]; then
+    mkdir -p "$dest"
+  else
+    mkdir -p "${dest%/*}"
+    touch "$dest"
+  fi
+  mount --rbind "$source" "$dest"
+  mount --make-rslave "$dest"
+  if [[ $mode == ro ]]; then
+    mount -o remount,bind,ro "$dest"
+  fi
+}
+
+fs proc defaults "${root}/proc"
+fs tmpfs mode=0755,nosuid,nodev "${root}/run"
+mkdir -p "${root}/run/lock"
+bind /sys "${root}/sys"
+bind /dev "${root}/dev"
+bind "$repos_dir" "${root}${repos_dir}" ro
+bind "$distfiles_dir" "${root}/var/cache/distfiles"
+bind "$pkgdir" "${root}/var/cache/binpkgs"
+bind /etc/resolv.conf "${root}/etc/resolv.conf" ro
+flock -u 9
+
+# Not exec'd, so that the EXIT trap unmounts afterwards. fd 9 is closed in the
+# chroot so a long-running command cannot hold the lock.
+status=0
+<% if $mode == 'shell' { -%>
+if [[ $# -gt 0 ]]; then
+  chroot "$root" "$@" 9>&- || status=$?
+else
+  # The rcfile lives on the chroot's transient /run, so it goes away with it.
+  cat > "${root}/run/target-shell.rc" <<EOF
+source /etc/profile
+[[ -f ~/.bashrc ]] && source ~/.bashrc
+PS1="(target:${target}) \${PS1}"
+EOF
+  echo "Entering ${root}; exit the shell to leave it." >&2
+  chroot "$root" /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash \
+    TERM="${TERM:-linux}" /bin/bash --rcfile /run/target-shell.rc -i 9>&- || status=$?
+fi
+<% } else { -%>
+chroot "$root" /usr/bin/emerge "$@" 9>&- || status=$?
+<% } -%>
+exit "$status"

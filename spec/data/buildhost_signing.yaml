@@ -1,0 +1,12 @@
+---
+portage::buildhost::signing::private_key: |
+  -----BEGIN PGP PRIVATE KEY BLOCK-----
+
+  secretsecret
+  -----END PGP PRIVATE KEY BLOCK-----
+portage::buildhost::signing::public_key: |
+  -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+  publicpublic
+  -----END PGP PUBLIC KEY BLOCK-----
+portage::buildhost::signing::key_id: '0xb72973f05d174ce284f8e7b050073307957a3765!'
